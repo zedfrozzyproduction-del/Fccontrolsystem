@@ -1,1 +1,390 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FC SYSTEM // TERMINAL</title>
+    
+    <!-- Шрифт для кибер-стиля -->
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
 
+    <style>
+        :root {
+            --color-bg: #050505;
+            --color-primary: #00f3ff; /* Cyan */
+            --color-success: #00ff44; /* Green */
+            --color-warn: #ffcc00;    /* Yellow */
+            --color-danger: #ff0055;  /* Red */
+            --glass: rgba(0, 20, 40, 0.7);
+        }
+
+        body { 
+            margin: 0; padding: 0; 
+            background-color: var(--color-bg); 
+            color: var(--color-primary);
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden; 
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- ФОНОВАЯ СЕТКА --- */
+        .grid-bg {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 243, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.05) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* --- КАМЕРА И КАНВАС --- */
+        #camera-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+            border-bottom: 2px solid var(--color-primary);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.2);
+        }
+
+        video { 
+            position: absolute; width: 100%; height: 100%; 
+            object-fit: cover; 
+            transform: scaleX(-1); /* Зеркало */
+            opacity: 0.8;
+        }
+        
+        canvas { 
+            position: absolute; width: 100%; height: 100%; 
+            object-fit: cover; 
+            transform: scaleX(-1);
+        }
+
+        /* --- ПРИЦЕЛ (HUD) --- */
+        .hud-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .corner {
+            position: absolute; width: 30px; height: 30px;
+            border: 2px solid var(--color-primary);
+            transition: all 0.3s;
+        }
+        .tl { top: 20px; left: 20px; border-right: none; border-bottom: none; }
+        .tr { top: 20px; right: 20px; border-left: none; border-bottom: none; }
+        .bl { bottom: 20px; left: 20px; border-right: none; border-top: none; }
+        .br { bottom: 20px; right: 20px; border-left: none; border-top: none; }
+
+        .scan-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 5px;
+            background: var(--color-primary);
+            opacity: 0.5;
+            box-shadow: 0 0 15px var(--color-primary);
+            animation: scan 3s linear infinite;
+        }
+
+        @keyframes scan {
+            0% { top: 0%; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        /* --- ПАНЕЛЬ УПРАВЛЕНИЯ --- */
+        #control-panel {
+            height: 35vh;
+            background: var(--glass);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+            border-top: 1px solid rgba(0, 243, 255, 0.3);
+        }
+
+        .header-info {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid rgba(0, 243, 255, 0.2);
+            padding-bottom: 10px; margin-bottom: 10px;
+        }
+        .sys-status { font-size: 12px; opacity: 0.7; }
+        .live-indicator { 
+            width: 10px; height: 10px; background: var(--color-danger); 
+            border-radius: 50%; display: inline-block; margin-right: 5px;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink { 50% { opacity: 0.3; } }
+
+        /* Карточка результата */
+        #result-card {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        #main-verdict {
+            font-size: 32px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin: 0;
+            text-shadow: 0 0 10px currentColor;
+        }
+
+        #sub-reason {
+            font-size: 14px;
+            color: #fff;
+            margin-top: 5px;
+            max-width: 90%;
+            line-height: 1.4;
+        }
+
+        /* Прогресс бар риска */
+        .risk-meter {
+            width: 100%; height: 6px; background: #333;
+            margin-top: 10px; border-radius: 3px; overflow: hidden;
+        }
+        .risk-fill {
+            height: 100%; width: 0%; background: var(--color-success);
+            transition: width 0.5s, background 0.5s;
+        }
+
+        /* Кнопка */
+        #action-btn {
+            width: 100%;
+            padding: 15px;
+            background: transparent;
+            border: 2px solid var(--color-primary);
+            color: var(--color-primary);
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 18px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+        #action-btn:active {
+            background: var(--color-primary);
+            color: #000;
+            transform: scale(0.98);
+        }
+        #action-btn::before {
+            content: ''; position: absolute; top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: 0.5s;
+        }
+        #action-btn:hover::before { left: 100%; }
+
+        /* Состояния */
+        .state-ok { color: var(--color-success); border-color: var(--color-success); }
+        .state-warn { color: var(--color-warn); border-color: var(--color-warn); }
+        .state-bad { color: var(--color-danger); border-color: var(--color-danger); }
+
+        /* Лоадер */
+        #loader {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; z-index: 20; background: #000; padding: 20px; border: 1px solid var(--color-primary);
+        }
+    </style>
+
+    <!-- MediaPipe Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <div class="grid-bg"></div>
+
+    <div id="loader">
+        INITIALIZING NEURAL NET...<br>
+        <span style="font-size:10px; color:#666">LOADING MODELS</span>
+    </div>
+
+    <div id="camera-container">
+        <video id="input_video" playsinline></video>
+        <canvas id="output_canvas"></canvas>
+        
+        <!-- HUD Elements -->
+        <div class="hud-overlay">
+            <div class="corner tl"></div>
+            <div class="corner tr"></div>
+            <div class="corner bl"></div>
+            <div class="corner br"></div>
+            <div class="scan-line"></div>
+            
+            <!-- Декоративный текст -->
+            <div style="position:absolute; top:25px; left:60px; font-size:10px; opacity:0.7;">CAM_01 [LIVE]</div>
+            <div style="position:absolute; bottom:25px; right:60px; font-size:10px; opacity:0.7;">REC ●</div>
+        </div>
+    </div>
+
+    <div id="control-panel">
+        <div class="header-info">
+            <div><span class="live-indicator"></span>SYSTEM ONLINE</div>
+            <div class="sys-status">V.7.0 // SECURE</div>
+        </div>
+
+        <div id="result-card">
+            <h1 id="main-verdict">WAITING...</h1>
+            <p id="sub-reason">Position subject in frame</p>
+            <div class="risk-meter"><div id="risk-bar" class="risk-fill"></div></div>
+        </div>
+
+        <button id="action-btn" onclick="performDeepScan()">INITIATE SCAN</button>
+    </div>
+
+<script>
+    // --- LOGIC CORE ---
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const loader = document.getElementById('loader');
+    
+    // UI Elements
+    const verdictEl = document.getElementById('main-verdict');
+    const reasonEl = document.getElementById('sub-reason');
+    const riskBar = document.getElementById('risk-bar');
+    const btn = document.getElementById('action-btn');
+    const corners = document.querySelectorAll('.corner');
+
+    let lastFace = null;
+    let lastPose = null;
+
+    function dist(p1, p2) {
+        return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+    }
+
+    function analyze() {
+        if (!lastFace || !lastPose) return { score: 10, reasons: ["NO SIGNAL"] };
+
+        let score = 0;
+        let reasons = [];
+        const w = videoElement.videoWidth;
+        const h = videoElement.videoHeight;
+
+        // 1. FACE ANALYSIS
+        const faceW = dist(lastFace[234], lastFace[454]);
+        if (faceW < 0.15) { score += 5; reasons.push("SUBJECT TOO FAR"); }
+
+        const ear = (dist(lastFace[159], lastFace[145])/dist(lastFace[33], lastFace[133]) + 
+                     dist(lastFace[386], lastFace[374])/dist(lastFace[362], lastFace[263])) / 2;
+        
+        if (ear < 0.24) { score += 3; reasons.push("EYES CLOSED/DROWSY"); }
+        
+        // Aggression (Brows)
+        const browDist = dist(lastFace[70], lastFace[159]);
+        if (browDist < faceW * 0.15) { score += 2; reasons.push("AGGRESSIVE BROW"); }
+
+        // 2. POSE ANALYSIS
+        const kVis = Math.max(lastPose[25].visibility, lastPose[26].visibility);
+        if (kVis < 0.4) { score += 4; reasons.push("FULL BODY REQ"); }
+
+        return { score, reasons };
+    }
+
+    function updateUI(result) {
+        // Reset classes
+        verdictEl.className = "";
+        btn.className = "";
+        corners.forEach(c => c.style.borderColor = "var(--color-primary)");
+
+        let colorVar = "--color-primary";
+        let statusText = "SCAN COMPLETE";
+        
+        if (result.score > 5) {
+            // BAD
+            colorVar = "--color-danger";
+            statusText = "ACCESS DENIED";
+            btn.classList.add("state-bad");
+            if(navigator.vibrate) navigator.vibrate(200);
+        } else if (result.score > 2) {
+            // WARN
+            colorVar = "--color-warn";
+            statusText = "CAUTION";
+            btn.classList.add("state-warn");
+        } else {
+            // OK
+            colorVar = "--color-success";
+            statusText = "ACCESS GRANTED";
+            btn.classList.add("state-ok");
+        }
+
+        // Apply Styles
+        verdictEl.innerText = statusText;
+        verdictEl.style.color = `var(${colorVar})`;
+        reasonEl.innerText = result.reasons.length > 0 ? result.reasons.join(" // ") : "BIOMETRICS VERIFIED";
+        
+        riskBar.style.width = Math.min(100, result.score * 10) + "%";
+        riskBar.style.background = `var(${colorVar})`;
+        
+        corners.forEach(c => c.style.borderColor = `var(${colorVar})`);
+    }
+
+    window.performDeepScan = function() {
+        btn.innerText = "PROCESSING...";
+        setTimeout(() => {
+            const res = analyze();
+            updateUI(res);
+            btn.innerText = "RE-SCAN SUBJECT";
+        }, 500);
+    };
+
+    // --- MEDIAPIPE SETUP ---
+    const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
+    faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+    const pose = new Pose({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`});
+    pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+    function onResults(results) {
+        if(loader.style.display !== 'none') loader.style.display = 'none';
+
+        lastFace = results.faceLandmarks ? results.faceLandmarks[0] : null;
+        lastPose = results.poseLandmarks;
+
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+        
+        // Draw Tech Lines
+        if (results.poseLandmarks) {
+            drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS, {color: '#00f3ff44', lineWidth: 2});
+        }
+        if (results.faceLandmarks) {
+             drawConnectors(canvasCtx, results.faceLandmarks, FACEMESH_TESSELATION, {color: '#00f3ff22', lineWidth: 1});
+        }
+        canvasCtx.restore();
+    }
+
+    faceMesh.onResults(onResults);
+    pose.onResults(onResults);
+
+    const camera = new Camera(videoElement, {
+        onFrame: async () => {
+            await faceMesh.send({image: videoElement});
+            await pose.send({image: videoElement});
+        },
+        width: 1280, height: 720
+    });
+
+    videoElement.addEventListener('loadedmetadata', () => {
+        canvasElement.width = videoElement.videoWidth;
+        canvasElement.height = videoElement.videoHeight;
+    });
+    camera.start();
+</script>
+</body>
+</html>
